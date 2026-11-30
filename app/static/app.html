@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#FAF9F5">
+<title>巧乐签 · 雨课堂助手</title>
+<style>
+:root{
+  /* Anthropic palette */
+  --canvas:#FAF9F5;
+  --canvas-deep:#F5F0E8;
+  --card:#FFFFFF;
+  --card-soft:#EFE9DE;
+  --cream:#F0EEE6;
+  --cream-strong:#E8E0D2;
+  --ink:#141413;
+  --ink-2:#3D3D3A;
+  --ink-3:#87867F;
+  --ink-4:#B0AEA5;
+  --line:rgba(20,20,19,.10);
+  --line-2:rgba(20,20,19,.06);
+  --line-strong:rgba(20,20,19,.18);
+  --coral:#D97757;
+  --coral-deep:#A9583E;
+  --coral-soft:#F5DDD4;
+  --coral-wash:rgba(217,119,87,.08);
+  --dark:#181715;
+  --dark-2:#252320;
+  --on-dark:#FAF9F5;
+  --on-dark-soft:#A09D96;
+  --sage:#6B7F62;
+  --amber:#B8893F;
+  --red:#B4453A;
+
+  --serif:'Tiempos Headline','Source Serif Pro',Georgia,'Songti SC','Noto Serif SC',serif;
+  --sans:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  --mono:'SF Mono',ui-monospace,Consolas,'Cascadia Code',monospace;
+
+  --r-sm:8px; --r:12px; --r-lg:16px; --r-xl:24px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--canvas);
+  color:var(--ink);
+  font-family:var(--sans);
+  font-size:15px; line-height:1.65;
+  letter-spacing:-0.005em;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+/* 纸张纹理：极淡的噪点，营造印刷感 */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.35;
+  background-image:radial-gradient(rgba(20,20,19,.055) .5px,transparent .5px);
+  background-size:3px 3px;
+}
+.wrap{max-width:520px;margin:0 auto;padding:0 20px 100px;position:relative;z-index:1}
+
+/* ---------- 顶栏 ---------- */
+.top{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:22px 0 20px;border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:9px}
+.mark{
+  width:26px;height:26px;border-radius:7px;background:var(--ink);
+  display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+}
+.mark i{width:11px;height:11px;border-radius:50%;border:2px solid var(--coral);display:block;border-right-color:transparent}
+.brand h1{
+  font-family:var(--serif);font-size:18px;font-weight:400;letter-spacing:-.2px;line-height:1;
+}
+.brand small{display:block;font-family:var(--sans);font-size:10.5px;color:var(--ink-3);letter-spacing:.06em;margin-top:2px;text-transform:uppercase}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
+  background:var(--cream);border:1px solid var(--line);font-size:11.5px;color:var(--ink-2);
+  white-space:nowrap;
+}
+.pill .dot{width:5px;height:5px;border-radius:50%;background:var(--sage)}
+.pill.warn{background:var(--coral-wash);border-color:rgba(217,119,87,.22);color:var(--coral-deep)}
+.pill.warn .dot{background:var(--coral)}
+
+/* ---------- 卡片 ---------- */
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:20px;margin-top:14px;
+  box-shadow:0 1px 2px rgba(20,20,19,.03);
+}
+.card.flat{background:transparent;border:none;box-shadow:none;padding:0}
+.card.dark{background:var(--dark);border-color:var(--dark-2);color:var(--on-dark)}
+.card.dark .muted{color:var(--on-dark-soft)}
+.card.dark .label{color:var(--on-dark-soft)}
+
+.label{
+  font-size:10.5px;color:var(--ink-3);letter-spacing:.1em;text-transform:uppercase;
+  font-weight:500;margin-bottom:12px;display:block;
+}
+.muted{color:var(--ink-3);font-size:13px}
+.serif{font-family:var(--serif);font-weight:400;letter-spacing:-.015em}
+h2.serif{font-size:26px;line-height:1.25}
+h3.serif{font-size:19px;line-height:1.3}
+
+/* ---------- 按钮 ---------- */
+.btn{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;height:46px;border-radius:var(--r);border:1px solid var(--line-strong);
+  background:var(--card);color:var(--ink);font-family:var(--sans);font-size:14.5px;font-weight:500;
+  cursor:pointer;transition:all .18s ease;letter-spacing:-.005em;
+}
+.btn:hover:not(:disabled){background:var(--canvas-deep);border-color:var(--ink-4)}
+.btn:active:not(:disabled){transform:scale(.985)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{
+  background:var(--coral);border-color:var(--coral);color:#fff;
+  box-shadow:0 1px 2px rgba(169,88,62,.18);
+}
+.btn-primary:hover:not(:disabled){background:var(--coral-deep);border-color:var(--coral-deep)}
+.btn-dark{background:var(--ink);border-color:var(--ink);color:var(--on-dark)}
+.btn-dark:hover:not(:disabled){background:var(--dark-2)}
+.btn-sm{height:38px;font-size:13.5px;border-radius:10px}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--ink-2)}
+.btn-ghost:hover:not(:disabled){background:var(--cream)}
+.btn-danger{color:var(--red);border-color:rgba(180,69,58,.28);background:rgba(180,69,58,.05)}
+.row{display:flex;gap:9px}
+.row>*{flex:1}
+
+/* ---------- 输入 ---------- */
+input,textarea,select{
+  width:100%;background:var(--canvas);border:1px solid var(--line-strong);
+  border-radius:var(--r);padding:12px 14px;color:var(--ink);
+  font-family:var(--mono);font-size:13.5px;outline:none;
+  transition:border-color .15s,box-shadow .15s;
+}
+input:focus,textarea:focus,select:focus{
+  border-color:var(--coral);box-shadow:0 0 0 3px var(--coral-wash);
+}
+input::placeholder,textarea::placeholder{color:var(--ink-4);font-family:var(--sans)}
+textarea{font-family:var(--sans);font-size:14px;line-height:1.6;min-height:88px;resize:vertical}
+select{font-family:var(--sans);cursor:pointer;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2387867F' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 14px center;padding-right:36px;
+}
+
+/* ---------- 分割 ---------- */
+.hr{height:1px;background:var(--line-2);margin:16px 0;border:0}
+
+/* ---------- 登录页 ---------- */
+.hero{padding:40px 0 28px;text-align:center}
+.hero .kicker{
+  font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--coral);
+  font-weight:600;margin-bottom:14px;
+}
+.hero h2{
+  font-family:var(--serif);font-size:34px;line-height:1.2;font-weight:400;
+  letter-spacing:-.025em;margin-bottom:12px;
+}
+.hero p{color:var(--ink-3);font-size:14px;max-width:340px;margin:0 auto;line-height:1.7}
+
+.qr-panel{display:none;margin-top:18px}
+.qr-panel.on{display:block}
+.qr-frame{
+  position:relative;width:228px;height:228px;margin:0 auto;
+  background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+}
+.qr-frame img{width:196px;height:196px;display:block;image-rendering:pixelated}
+.qr-mask{
+  position:absolute;inset:0;background:rgba(250,249,245,.94);backdrop-filter:blur(2px);
+  display:flex;align-items:center;justify-content:center;text-align:center;
+  font-size:13px;color:var(--ink-2);padding:20px;
+}
+.qr-mask.hide{display:none}
+.qr-foot{margin-top:14px;text-align:center}
+.qr-foot .cnt{font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+.qr-foot .cnt b{color:var(--ink);font-weight:500}
+
+.tabs-login{display:flex;gap:6px;background:var(--cream);padding:4px;border-radius:var(--r);margin-bottom:18px}
+.tabs-login button{
+  flex:1;height:34px;border:none;background:transparent;border-radius:9px;
+  font-family:var(--sans);font-size:13px;color:var(--ink-3);cursor:pointer;transition:.15s;font-weight:500;
+}
+.tabs-login button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(20,20,19,.06)}
+.tabs-login button:hover:not(.on){color:var(--ink-2)}
+
+/* ---------- 主界面 ---------- */
+.page{display:none}
+.page.on{display:block;animation:fade .3s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+.user-line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.user-name{font-family:var(--serif);font-size:21px;line-height:1.2;letter-spacing:-.015em}
+.user-meta{font-size:12.5px;color:var(--ink-3);margin-top:3px}
+
+.course{
+  display:flex;align-items:center;gap:13px;padding:13px 0;
+  border-bottom:1px solid var(--line-2);
+}
+.course:last-child{border-bottom:none;padding-bottom:0}
+.course:first-child{padding-top:0}
+.course .bar{width:3px;align-self:stretch;border-radius:2px;background:var(--ink-4);flex:0 0 auto;min-height:34px}
+.course .bar.blue{background:#5B7C99}
+.course .bar.green{background:var(--sage)}
+.course .bar.orange{background:var(--coral)}
+.course .cname{font-size:14.5px;font-weight:500;line-height:1.35;letter-spacing:-.01em}
+.course .cmeta{font-size:12px;color:var(--ink-3);margin-top:2px}
+
+/* 签到状态 */
+.sign-block{
+  background:var(--dark);color:var(--on-dark);border-radius:var(--r-lg);
+  padding:20px;margin-top:14px;
+}
+.sign-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.sign-head .t{font-family:var(--serif);font-size:17px;letter-spacing:-.01em}
+.badge{
+  font-size:11px;padding:3px 9px;border-radius:999px;letter-spacing:.02em;
+  background:rgba(250,249,245,.1);color:var(--on-dark-soft);border:1px solid rgba(250,249,245,.14);
+}
+.badge.on{background:rgba(107,127,98,.22);color:#B9CBAE;border-color:rgba(107,127,98,.4)}
+.badge.hot{background:rgba(217,119,87,.18);color:#E9A184;border-color:rgba(217,119,87,.34)}
+.sign-sub{font-size:12.5px;color:var(--on-dark-soft);margin-bottom:16px}
+
+/* 开关 */
+.switch{
+  position:relative;width:46px;height:26px;border-radius:999px;background:var(--cream-strong);
+  border:none;cursor:pointer;transition:.22s;flex:0 0 auto;
+}
+.switch::after{
+  content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(20,20,19,.22);transition:.22s;
+}
+.switch.on{background:var(--coral)}
+.switch.on::after{transform:translateX(20px)}
+
+/* 日志 */
+.logbox{
+  margin-top:14px;background:var(--canvas);border:1px solid var(--line);
+  border-radius:var(--r);padding:3px 12px;max-height:190px;overflow-y:auto;
+}
+.logrow{
+  display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line-2);
+  font-size:12px;line-height:1.5;
+}
+.logrow:last-child{border-bottom:none}
+.logrow .tm{font-family:var(--mono);font-size:11px;color:var(--ink-4);flex:0 0 auto;padding-top:1px}
+.logrow .ms{color:var(--ink-2);word-break:break-all}
+.logrow.ok .ms{color:var(--sage)}
+.logrow.warn .ms{color:var(--amber)}
+.logrow.error .ms{color:var(--red)}
+
+/* 授权条 */
+.lic-bar{height:5px;background:var(--cream);border-radius:999px;overflow:hidden;margin-top:11px}
+.lic-bar i{display:block;height:100%;background:var(--coral);border-radius:999px;transition:width .5s ease}
+.lic-bar i.green{background:var(--sage)}
+
+/* 功能分级 */
+.feat{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.feat span{
+  font-size:11.5px;padding:3px 9px;border-radius:7px;background:var(--cream);
+  color:var(--ink-2);border:1px solid var(--line-2);
+}
+.feat span.lock{color:var(--ink-4);text-decoration:line-through}
+
+/* 底部 tab */
+.tabbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:20;
+  background:rgba(250,249,245,.92);backdrop-filter:blur(16px) saturate(150%);
+  border-top:1px solid var(--line);
+  padding:6px 0 max(6px,env(safe-area-inset-bottom));
+}
+.tabbar .inner{max-width:520px;margin:0 auto;display:flex}
+.tabbar button{
+  flex:1;border:none;background:transparent;padding:8px 4px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  color:var(--ink-3);font-family:var(--sans);font-size:10.5px;transition:.15s;
+}
+.tabbar button.on{color:var(--ink)}
+.tabbar .ic{width:19px;height:19px;display:flex;align-items:center;justify-content:center}
+.tabbar svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* toast */
+.toast{
+  position:fixed;left:50%;bottom:92px;transform:translateX(-50%) translateY(8px);
+  background:var(--ink);color:var(--on-dark);padding:11px 18px;border-radius:999px;
+  font-size:13px;z-index:60;max-width:86vw;text-align:center;opacity:0;
+  transition:all .25s ease;pointer-events:none;box-shadow:0 8px 24px rgba(20,20,19,.18);
+}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* 弹层 */
+.sheet{
+  position:fixed;inset:0;z-index:70;display:none;
+  align-items:flex-end;justify-content:center;
+  background:rgba(20,20,19,.32);backdrop-filter:blur(3px);
+}
+.sheet.on{display:flex}
+.sheet-box{
+  width:100%;max-width:520px;background:var(--canvas);
+  border-radius:var(--r-xl) var(--r-xl) 0 0;padding:24px 20px max(24px,env(safe-area-inset-bottom));
+  animation:up .28s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+.sheet-box h3{font-family:var(--serif);font-size:21px;margin-bottom:6px;letter-spacing:-.015em}
+.sheet-box .sub{font-size:13px;color:var(--ink-3);margin-bottom:18px;line-height:1.6}
+.sheet-close{
+  text-align:center;font-size:13px;color:var(--ink-3);padding:14px 0 2px;cursor:pointer;
+}
+.grab{width:34px;height:4px;border-radius:99px;background:var(--cream-strong);margin:0 auto 18px}
+
+.hidden{display:none!important}
+.center{text-align:center}
+.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}.mt20{margin-top:20px}
+.fs12{font-size:12px}.fs13{font-size:13px}
+.mono{font-family:var(--mono)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 顶栏 -->
+  <div class="top">
+    <div class="brand">
+      <div class="mark"><i></i></div>
+      <div>
+        <h1>巧乐签</h1>
+        <small>Yuketang Assistant</small>
+      </div>
+    </div>
+    <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">未登录</span></div>
+  </div>
+
+  <!-- ============ 兑换码解锁页 ============ -->
+  <div id="gatePage" class="hidden">
+    <div class="hero">
+      <div class="kicker">访问凭证</div>
+      <h2>先输入兑换码，<br>再开始使用。</h2>
+      <p>这层是准入验证。一个兑换码只能核销一次，核销后绑定这台设备。</p>
+    </div>
+
+    <div class="card">
+      <label class="label">兑换码</label>
+      <input id="gateInput" placeholder="QLQ-XXXX-XXXX-XXXX" autocomplete="off"
+             spellcheck="false" autocapitalize="characters" style="text-transform:uppercase;font-family:var(--mono)">
+      <button class="btn btn-primary mt16" id="gateBtn">解锁</button>
+      <div class="muted mt12" id="gateMsg" style="font-size:12.5px;line-height:1.6"></div>
+    </div>
+
+    <div class="card" style="background:var(--canvas-deep)">
+      <div class="label">说明</div>
+      <p class="muted" style="font-size:12.5px;line-height:1.7">
+        兑换码由管理员发放，格式 <span class="mono">QLQ-XXXX-XXXX-XXXX</span>。<br>
+        核销后即可解锁登录页，有效期结束后需要新的兑换码。
+      </p>
+    </div>
+  </div>
+
+  <!-- ============ 登录页 ============ -->
+  <div id="loginPage">
+    <div class="hero">
+      <div class="kicker">雨课堂 · 签到助手</div>
+      <h2>上课铃响之前，<br>先把签到这件事放下。</h2>
+      <p>用你自己的雨课堂账号登录，老师在课上发签到的那一刻，这里已经替你按下了。</p>
+    </div>
+
+    <div class="card">
+      <div class="tabs-login">
+        <button id="tabQr" class="on">扫码登录</button>
+        <button id="tabSid">sessionid</button>
+      </div>
+
+      <!-- 扫码 -->
+      <div id="qrView">
+        <label class="label">当前服务器</label>
+        <select id="qrRegion"></select>
+        <div class="qr-panel on" id="qrPanel">
+          <div class="qr-frame">
+            <img id="qrImg" alt="二维码" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+            <div class="qr-mask" id="qrMask"><span id="qrMaskText">正在生成二维码…</span></div>
+          </div>
+          <div class="qr-foot">
+            <div class="cnt" id="qrTime"></div>
+            <div class="muted mt8" style="font-size:12.5px">用雨课堂 App 或微信扫一扫</div>
+          </div>
+        </div>
+        <button class="btn mt16" id="qrRefresh">换一张二维码</button>
+      </div>
+
+      <!-- sessionid -->
+      <div id="sidView" class="hidden">
+        <label class="label">雨课堂 sessionid</label>
+        <input id="sidInput" placeholder="粘贴 32 位 sessionid" autocomplete="off" spellcheck="false">
+        <label class="label mt16">所属区域</label>
+        <select id="domainSel"></select>
+        <button class="btn btn-primary mt16" id="loginBtn">登录雨课堂</button>
+        <div class="muted mt12" style="font-size:12px;line-height:1.6">
+          从浏览器 F12 → Application → Cookies 里取 <span class="mono">sessionid</span> 的值。仅存于本服务，退出即删。
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="background:var(--canvas-deep)">
+      <div class="label">功能一览</div>
+      <div class="feat" id="featPreview">
+        <span>课程列表</span><span>当前课堂</span><span>课件同步</span><span>课件内容</span>
+        <span>签到记录</span><span>一键签到</span><span>自动签到</span>
+        <span>查看题目</span><span>提交答案</span>
+      </div>
+      <p class="muted mt12" style="font-size:12px;line-height:1.65">
+        登录后全部功能直接可用，无需额外开通。
+      </p>
+    </div>
+  </div>
+
+  <!-- ============ 主界面 ============ -->
+  <div id="mainPage" class="hidden">
+
+    <!-- 课堂 -->
+    <div class="page on" id="pageClassroom">
+      <div class="card" style="margin-top:18px">
+        <div class="user-line">
+          <div>
+            <div class="user-name" id="uName">—</div>
+            <div class="user-meta" id="uMeta"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="nowBox"></div>
+
+      <!-- 自动签到 -->
+      <div class="card">
+        <div class="user-line">
+          <div>
+            <div style="font-size:14.5px;font-weight:500;letter-spacing:-.01em">自动签到</div>
+            <div class="muted" id="autoHint" style="font-size:12.5px;margin-top:2px">开启后每 20 秒检查一次</div>
+          </div>
+          <button class="switch" id="autoSwitch" aria-label="自动签到"></button>
+        </div>
+        <div class="logbox hidden" id="autoLogBox"></div>
+      </div>
+
+    </div>
+
+    <!-- 课程 -->
+    <div class="page" id="pageCourses">
+      <div class="card" style="margin-top:18px">
+        <div class="user-line" style="margin-bottom:14px">
+          <div>
+            <h3 class="serif">我的课程</h3>
+            <div class="muted" style="font-size:12.5px;margin-top:2px"><span id="courseCount">0</span> 门在读</div>
+          </div>
+        </div>
+        <input id="courseFilter" placeholder="搜索课程或老师" style="font-family:var(--sans);font-size:13.5px">
+        <div id="courseList" class="mt16"></div>
+      </div>
+    </div>
+
+    <!-- 我的 -->
+    <div class="page" id="pageMe">
+      <div class="card" style="margin-top:18px">
+        <label class="label">签到记录</label>
+        <div id="signLog"><span class="muted">暂无记录</span></div>
+      </div>
+
+      <div class="card">
+        <label class="label">账号</label>
+        <div class="user-line">
+          <div class="muted" style="font-size:12.5px">设备 <span class="mono" id="devId">—</span></div>
+          <button class="btn btn-ghost btn-sm" id="copyDevBtn" style="width:auto;padding:0 10px">复制</button>
+        </div>
+        <button class="btn btn-danger mt16" id="logoutBtn">退出登录</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- 底部 tab -->
+<div class="tabbar hidden" id="tabBar">
+  <div class="inner">
+    <button class="on" data-tab="classroom">
+      <span class="ic"><svg viewBox="0 0 24 24"><path d="M3 10h18M5 6h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z"/><path d="M8 14h8"/></svg></span>
+      课堂
+    </button>
+    <button data-tab="courses">
+      <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 5h7a2 2 0 012 2v12a2 2 0 00-2-2H4z"/><path d="M20 5h-7a2 2 0 00-2 2v12a2 2 0 012-2h7z"/></svg></span>
+      课程
+    </button>
+    <button data-tab="me">
+      <span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0115 0"/></svg></span>
+      我的
+    </button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = location.origin;
+const TK='ykt_token', DV='ykt_device';
+
+const $ = id => document.getElementById(id);
+const getToken = () => localStorage.getItem(TK) || '';
+const esc = s => String(s==null?'':s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+/* ---------- 设备指纹 ---------- */
+function getDeviceId(){
+  let id = localStorage.getItem(DV) || '';
+  if(id.length >= 8) return id;
+  const seed=[navigator.userAgent,screen.width,screen.height,screen.colorDepth,
+              navigator.language,Date.now(),Math.random(),Math.random()].join('|');
+  let h=0x811c9dc5;
+  for(let i=0;i<seed.length;i++) h=((h^seed.charCodeAt(i))*0x01000193)>>>0;
+  id='h5'+h.toString(36)+Math.random().toString(36).slice(2,10);
+  localStorage.setItem(DV,id);
+  return id;
+}
+
+/* ---------- toast ---------- */
+let toastTimer=null;
+function toast(msg,ms=2400){
+  const el=$('toast'); el.textContent=msg; el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('on'),ms);
+}
+
+/* ---------- 请求 ---------- */
+async function api(path, method='GET', data){
+  const opt={method,headers:{'Content-Type':'application/json','X-Device':getDeviceId()}};
+  const tk=getToken(); if(tk) opt.headers['X-Token']=tk;
+  if(data) opt.body=JSON.stringify(data);
+  let res;
+  try{ res = await fetch(API+path,opt); }
+  catch(e){ throw {message:'网络错误：'+e.message}; }
+  const j = await res.json().catch(()=>({}));
+  if(!res.ok){ const d=j.detail; throw (typeof d==='object'&&d)?d:{message:j.message||('请求失败 '+res.status)}; }
+  return j;
+}
+
+/* ---------- 区域 ---------- */
+async function loadRegions(){
+  try{
+    const r=await (await fetch(API+'/api/login/qr/regions')).json();
+    const opts=(r.regions||[]).map(x=>`<option value="${esc(x.key)}">${esc(x.name)}（${esc(x.domain)}）</option>`).join('');
+    $('qrRegion').innerHTML=opts;
+    $('domainSel').innerHTML=(r.regions||[]).map(x=>`<option value="${esc(x.domain)}">${esc(x.name)}</option>`).join('');
+  }catch(e){
+    $('qrRegion').innerHTML='<option value="standard">普通版</option>';
+    $('domainSel').innerHTML='<option value="www.yuketang.cn">普通版</option>';
+  }
+}
+
+/* ---------- 扫码 ---------- */
+let qrTicket=null, qrPoll=null, qrCount=null;
+
+function stopQr(){
+  if(qrPoll){clearInterval(qrPoll);qrPoll=null;}
+  if(qrCount){clearInterval(qrCount);qrCount=null;}
+}
+function mask(text){
+  $('qrMaskText').textContent=text;
+  $('qrMask').classList.remove('hide');
+}
+async function makeQr(){
+  stopQr(); qrTicket=null;
+  mask('正在生成二维码…');
+  $('qrImg').style.opacity='.2';
+  $('qrTime').textContent='';
+  const region=$('qrRegion').value||'standard';
+  let r;
+  try{
+    r=await (await fetch(API+'/api/login/qr',{method:'POST',
+      headers:{'Content-Type':'application/json','X-Device':getDeviceId()},body:JSON.stringify({region})})).json();
+  }catch(e){ return mask('网络错误'); }
+  if(!r.ok){ return mask(r.message||'生成失败'); }
+  qrTicket=r.ticket;
+  $('qrImg').src=r.qr;
+  $('qrImg').style.opacity='1';
+  $('qrMask').classList.add('hide');
+  let left=r.expiresIn||280;
+  const tick=()=>{
+    if(left<=0){clearInterval(qrCount);qrCount=null;$('qrTime').textContent='二维码已过期';return;}
+    $('qrTime').innerHTML=`剩余 <b>${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}</b>`;
+    left--;
+  };
+  tick(); qrCount=setInterval(tick,1000);
+  qrPoll=setInterval(async()=>{
+    if(!qrTicket) return;
+    let resp,j;
+    try{ resp=await fetch(API+'/api/login/qr/status?ticket='+encodeURIComponent(qrTicket),
+        {headers:{'X-Device':getDeviceId()}}); j=await resp.json(); }
+    catch(e){ return; }
+    if(!resp.ok) return;
+    if(j.status==='done'){
+      stopQr();
+      if(!j.token){ return mask('没拿到凭证，请重试'); }
+      localStorage.setItem(TK,j.token);
+      toast('登录成功'+(j.user&&j.user.name?' · '+j.user.name:''));
+      $('loginPage').classList.add('hidden');
+      await boot();
+      return;
+    }
+    if(j.status==='expired'){ stopQr(); mask('二维码已过期'); return; }
+    if(j.status==='error'){ stopQr(); mask(j.message||'登录失败，请重新扫码'); return; }
+    else if(j.secondsLeft!==undefined && j.secondsLeft<30){
+      $('qrTime').innerHTML='<b style="color:var(--coral)">二维码快过期了</b>';
+    }
+  },2000);
+}
+$('qrRefresh').onclick=()=>makeQr();
+$('qrRegion').onchange=()=>makeQr();
+
+/* 登录 tab */
+$('tabQr').onclick=()=>{
+  $('tabQr').classList.add('on'); $('tabSid').classList.remove('on');
+  $('qrView').classList.remove('hidden'); $('sidView').classList.add('hidden');
+  if(!qrTicket) makeQr();
+};
+$('tabSid').onclick=()=>{
+  $('tabSid').classList.add('on'); $('tabQr').classList.remove('on');
+  $('sidView').classList.remove('hidden'); $('qrView').classList.add('hidden');
+};
+
+/* sessionid 登录 */
+$('loginBtn').onclick=async()=>{
+  const sid=$('sidInput').value.trim();
+  if(!sid) return toast('先粘贴 sessionid');
+  const b=$('loginBtn'); b.textContent='登录中…'; b.disabled=true;
+  try{
+    const r=await api('/api/login','POST',{sessionid:sid,domain:$('domainSel').value});
+    localStorage.setItem(TK,r.token);
+    toast('登录成功');
+    await boot();
+  }catch(e){ toast(e.message||'登录失败',3600); }
+  finally{ b.textContent='登录雨课堂'; b.disabled=false; }
+};
+
+/* ---------- 准入校验 ---------- */
+let accessCache=null;
+
+async function checkAccess(){
+  try{
+    const r=await fetch(API+'/api/license/check',{headers:{'X-Device':getDeviceId()}});
+    return await r.json();
+  }catch(e){ return {activated:false}; }
+}
+
+function showGate(msg){
+  $('gatePage').classList.remove('hidden');
+  $('loginPage').classList.add('hidden');
+  $('mainPage').classList.add('hidden');
+  $('tabBar').classList.add('hidden');
+  $('statusPill').className='pill warn';
+  $('statusText').textContent='未解锁';
+  if(msg) $('gateMsg').textContent=msg;
+}
+
+$('gateBtn').onclick=async()=>{
+  const code=($('gateInput').value||'').trim();
+  if(!code) return toast('请输入兑换码');
+  const b=$('gateBtn'); b.textContent='核销中…'; b.disabled=true;
+  $('gateMsg').textContent='';
+  try{
+    const resp=await fetch(API+'/api/license/verify',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-Device':getDeviceId()},
+      body:JSON.stringify({code,deviceId:getDeviceId()})
+    });
+    const r=await resp.json().catch(()=>({}));
+    if(resp.ok && r.ok){
+      toast(r.message||'解锁成功');
+      $('gateInput').value='';
+      $('gateMsg').textContent='';
+      await boot();
+    }else{
+      const d=(r.detail&&typeof r.detail==='object')?r.detail:{};
+      $('gateMsg').textContent=d.message||r.message||'兑换失败';
+    }
+  }catch(e){ $('gateMsg').textContent='网络错误，请重试'; }
+  finally{ b.textContent='解锁'; b.disabled=false; }
+};
+$('gateInput').addEventListener('keydown',e=>{ if(e.key==='Enter') $('gateBtn').click(); });
+
+/* ---------- 启动 ---------- */
+async function boot(){
+  // ① 准入：设备必须先核销卡密，否则停在兑换码页
+  const ac=await checkAccess();
+  accessCache=ac;
+  if(!ac.activated){
+    showGate(ac&&ac.expired?'兑换码已过期，请输入新的兑换码':'');
+    return;
+  }
+  $('gatePage').classList.add('hidden');
+
+  const tk=getToken();
+  if(!tk){
+    $('loginPage').classList.remove('hidden');
+    $('mainPage').classList.add('hidden');
+    $('tabBar').classList.add('hidden');
+    $('statusPill').className='pill';
+    $('statusText').textContent='未登录';
+    if(!qrTicket) makeQr();
+    return;
+  }
+  let me=null;
+  try{ me=await api('/api/me'); }
+  catch(e){
+    if(e.code==='session_expired'||e.code==='no_token'){
+      localStorage.removeItem(TK); toast('登录已失效'); return boot();
+    }
+  }
+  $('loginPage').classList.add('hidden');
+  $('mainPage').classList.remove('hidden');
+  $('tabBar').classList.remove('hidden');
+  $('statusPill').className='pill';
+  $('statusText').textContent=(me&&me.user&&me.user.name)||'已登录';
+  $('uName').textContent=(me&&me.user&&me.user.name)||'—';
+  $('uMeta').textContent=[(me&&me.user&&me.user.school)||'',(me&&me.user&&me.user.department)||'']
+    .filter(Boolean).join(' · ') || '雨课堂学生账号';
+  $('devId').textContent=getDeviceId();
+
+  loadNow(); loadCourses(); loadState(); loadAuto();
+}
+
+/* ---------- 当前课堂 ---------- */
+async function loadNow(){
+  const box=$('nowBox');
+  box.innerHTML=`<div class="card"><span class="muted">加载中…</span></div>`;
+  try{
+    const r=await api('/api/lesson/now');
+    const lesson=r.lesson;
+    if(!lesson){
+      box.innerHTML=`
+        <div class="card">
+          <div class="user-line">
+            <div>
+              <div class="serif" style="font-size:17px">现在没有课</div>
+              <div class="muted" style="font-size:12.5px;margin-top:3px">雨课堂只在老师开启课堂后返回进行中的课</div>
+            </div>
+            <span class="badge" style="background:var(--cream);color:var(--ink-3);border-color:var(--line)">空闲</span>
+          </div>
+        </div>`;
+      return;
+    }
+    box.innerHTML=`
+      <div class="sign-block">
+        <div class="sign-head">
+          <div class="t">${esc(lesson.name||'当前课堂')}</div>
+          <span class="badge ${r.signOpen?'on':'hot'}">${r.signOpen?'签到已开启':'课堂进行中'}</span>
+        </div>
+        <div class="sign-sub">${esc(lesson.teacher||'')}${lesson.classroomId?' · 班级 '+esc(lesson.classroomId):''}</div>
+        <button class="btn btn-primary" id="signBtn">立即签到</button>
+      </div>`;
+    $('signBtn').onclick=async()=>{
+      const b=$('signBtn'); b.textContent='签到中…'; b.disabled=true;
+      try{
+        await api('/api/sign','POST',{lessonId:lesson.lessonId,source:14});
+        toast('签到成功');
+        loadNow(); loadState();
+      }catch(e){ toast(e.message||'签到失败',4200); }
+      finally{ b.textContent='立即签到'; b.disabled=false; }
+    };
+  }catch(e){
+    box.innerHTML=`<div class="card"><span style="color:var(--red);font-size:13px">${esc(e.message||'加载失败')}</span></div>`;
+  }
+}
+
+/* ---------- 自动签到 ---------- */
+let autoTimer=null;
+async function loadAuto(){
+  try{
+    const r=await api('/api/autosign/status');
+    renderAuto(r);
+    if(r.running && !autoTimer) autoTimer=setInterval(loadAuto,5000);
+    if(!r.running && autoTimer){clearInterval(autoTimer);autoTimer=null;}
+  }catch(e){}
+}
+function renderAuto(r){
+  const sw=$('autoSwitch');
+  if(sw) sw.classList.toggle('on',!!r.running);
+  const hint=$('autoHint');
+  if(hint) hint.textContent = r.running
+    ? `运行中 · 已查 ${r.checks||0} 次 · 已签 ${r.signed||0} 节 · 每 ${r.interval||20} 秒一轮`
+    : '开启后每 20 秒检查一次，开课即签';
+  const box=$('autoLogBox'); if(!box) return;
+  const log=r.log||[];
+  if(!log.length){ box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  box.innerHTML=log.slice(-8).reverse().map(x=>{
+    const d=new Date(x.at*1000);
+    const t=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
+    return `<div class="logrow ${x.kind||''}"><span class="tm">${t}</span><span class="ms">${esc(x.msg)}</span></div>`;
+  }).join('');
+}
+$('autoSwitch').onclick=async()=>{
+  const sw=$('autoSwitch'); sw.disabled=true;
+  try{
+    const st=await api('/api/autosign/status');
+    if(st.running){
+      await api('/api/autosign/stop','POST');
+      toast('自动签到已停止');
+    }else{
+      await api('/api/autosign/start','POST',{interval:20});
+      toast('自动签到已开启');
+    }
+  }catch(e){ toast(e.message||'操作失败',4000); }
+  finally{ sw.disabled=false; await loadAuto(); }
+};
+
+/* ---------- 课程 ---------- */
+let allCourses=[];
+async function loadCourses(){
+  try{
+    const r=await api('/api/courses');
+    allCourses=r.list||[];
+    $('courseCount').textContent=allCourses.length;
+    renderCourses();
+  }catch(e){
+    $('courseList').innerHTML=`<div class="muted" style="color:var(--red)">${esc(e.message||'加载失败')}</div>`;
+  }
+}
+function termClass(t){
+  const s=String(t||'');
+  if(s.startsWith('202601')) return 'blue';
+  if(s.startsWith('2026')) return 'green';
+  return '';
+}
+function renderCourses(){
+  const kw=($('courseFilter').value||'').trim().toLowerCase();
+  const list=kw?allCourses.filter(c=>
+    (c.name||'').toLowerCase().includes(kw)||(c.teacher||'').toLowerCase().includes(kw)):allCourses;
+  if(!list.length){
+    $('courseList').innerHTML='<div class="muted center" style="padding:20px 0">没有匹配的课程</div>';
+    return;
+  }
+  $('courseList').innerHTML=list.map(c=>`
+    <div class="course">
+      <div class="bar ${termClass(c.term)}"></div>
+      <div style="flex:1;min-width:0">
+        <div class="cname">${esc(c.name||'未命名')}</div>
+        <div class="cmeta">${esc(c.teacher||'')}${c.studentsCount?' · '+c.studentsCount+' 人':''}</div>
+      </div>
+    </div>`).join('');
+}
+$('courseFilter').addEventListener('input',renderCourses);
+
+/* ---------- 签到记录 ---------- */
+async function loadState(){
+  try{
+    const r=await api('/api/state');
+    const log=r.signLog||[];
+    if(!log.length){ $('signLog').innerHTML='<span class="muted">暂无记录</span>'; return; }
+    $('signLog').innerHTML=log.slice(-10).reverse().map(x=>{
+      const d=new Date(x.at*1000);
+      const t=`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+      return `<div class="logrow"><span class="tm">${t}</span><span class="ms">lessonId ${esc(String(x.lessonId||'—'))}</span></div>`;
+    }).join('');
+  }catch(e){}
+}
+
+/* ---------- 其它 ---------- */
+$('copyDevBtn').onclick=()=>{
+  const id=getDeviceId();
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(id).then(()=>toast('设备号已复制')).catch(()=>toast(id,6000));
+  }else toast(id,6000);
+};
+$('logoutBtn').onclick=async()=>{
+  try{ await api('/api/logout','POST'); }catch(e){}
+  localStorage.removeItem(TK);
+  toast('已退出');
+  boot();
+};
+
+document.querySelectorAll('.tabbar button').forEach(t=>{
+  t.onclick=()=>{
+    document.querySelectorAll('.tabbar button').forEach(x=>x.classList.remove('on'));
+    t.classList.add('on');
+    ['classroom','courses','me'].forEach(k=>{
+      $('page'+k.charAt(0).toUpperCase()+k.slice(1)).classList.toggle('on',k===t.dataset.tab);
+    });
+    if(t.dataset.tab==='classroom') loadNow();
+    if(t.dataset.tab==='me'){ loadState(); }
+  };
+});
+
+/* ---------- 启动 ---------- */
+loadRegions().then(()=>boot());
+</script>
+</body>
+</html>

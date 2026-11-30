@@ -1,0 +1,23 @@
+# 运行时数据（绝不入库）
+data/
+*.db
+*.db-wal
+*.db-shm
+.secret
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log

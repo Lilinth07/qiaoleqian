@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#FAF9F5">
+<title>巧乐签 · 管理后台</title>
+<style>
+:root{
+  --canvas:#FAF9F5; --canvas-deep:#F5F0E8; --card:#FFFFFF; --cream:#F0EEE6; --cream-strong:#E8E0D2;
+  --ink:#141413; --ink-2:#3D3D3A; --ink-3:#87867F; --ink-4:#B0AEA5;
+  --line:rgba(20,20,19,.10); --line-2:rgba(20,20,19,.06); --line-strong:rgba(20,20,19,.18);
+  --coral:#D97757; --coral-deep:#A9583E; --coral-soft:#F5DDD4; --coral-wash:rgba(217,119,87,.08);
+  --dark:#181715; --on-dark:#FAF9F5; --on-dark-soft:#A09D96;
+  --sage:#6B7F62; --amber:#B8893F; --red:#B4453A;
+  --serif:'Tiempos Headline','Source Serif Pro',Georgia,'Songti SC','Noto Serif SC',serif;
+  --sans:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  --mono:'SF Mono',ui-monospace,Consolas,'Cascadia Code',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--canvas);color:var(--ink);font-family:var(--sans);
+  font-size:14.5px;line-height:1.6;letter-spacing:-.005em;
+  -webkit-font-smoothing:antialiased;min-height:100vh;
+}
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.3;
+  background-image:radial-gradient(rgba(20,20,19,.05) .5px,transparent .5px);
+  background-size:3px 3px;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px 80px;position:relative;z-index:1}
+
+/* ---------- 登录 ---------- */
+.login-wrap{
+  min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+  position:relative;z-index:1;
+}
+.login-card{
+  width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);
+  border-radius:20px;padding:36px 32px;box-shadow:0 1px 3px rgba(20,20,19,.04);
+}
+.login-card .mark{
+  width:38px;height:38px;border-radius:10px;background:var(--ink);
+  display:flex;align-items:center;justify-content:center;margin-bottom:22px;
+}
+.login-card .mark i{width:15px;height:15px;border-radius:50%;border:2.5px solid var(--coral);display:block;border-right-color:transparent}
+.login-card h1{font-family:var(--serif);font-size:26px;font-weight:400;letter-spacing:-.02em;line-height:1.2;margin-bottom:6px}
+.login-card p{color:var(--ink-3);font-size:13px;margin-bottom:24px}
+.err{color:var(--red);font-size:12.5px;margin-top:10px;min-height:18px}
+
+/* ---------- 顶栏 ---------- */
+.top{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:22px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:10px}
+.mark-sm{
+  width:28px;height:28px;border-radius:8px;background:var(--ink);
+  display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+}
+.mark-sm i{width:11px;height:11px;border-radius:50%;border:2px solid var(--coral);display:block;border-right-color:transparent}
+.brand h1{font-family:var(--serif);font-size:17px;font-weight:400;line-height:1;letter-spacing:-.01em}
+.brand small{display:block;font-size:10px;color:var(--ink-3);letter-spacing:.1em;text-transform:uppercase;margin-top:2px}
+
+/* ---------- 通用 ---------- */
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;
+  margin-top:16px;box-shadow:0 1px 2px rgba(20,20,19,.03);
+}
+.label{
+  font-size:10.5px;color:var(--ink-3);letter-spacing:.1em;text-transform:uppercase;
+  font-weight:500;margin-bottom:10px;display:block;
+}
+.muted{color:var(--ink-3);font-size:13px}
+.serif{font-family:var(--serif);font-weight:400;letter-spacing:-.015em}
+h2.serif{font-size:22px;line-height:1.25;margin-bottom:4px}
+hr{border:0;height:1px;background:var(--line-2);margin:18px 0}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  height:40px;padding:0 18px;border-radius:10px;border:1px solid var(--line-strong);
+  background:var(--card);color:var(--ink);font-family:var(--sans);font-size:13.5px;font-weight:500;
+  cursor:pointer;transition:all .16s;white-space:nowrap;
+}
+.btn:hover:not(:disabled){background:var(--canvas-deep);border-color:var(--ink-4)}
+.btn:active:not(:disabled){transform:scale(.985)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--coral);border-color:var(--coral);color:#fff;box-shadow:0 1px 2px rgba(169,88,62,.2)}
+.btn-primary:hover:not(:disabled){background:var(--coral-deep);border-color:var(--coral-deep)}
+.btn-dark{background:var(--ink);border-color:var(--ink);color:var(--on-dark)}
+.btn-dark:hover:not(:disabled){background:#252320}
+.btn-sm{height:31px;padding:0 11px;font-size:12.5px;border-radius:8px}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--ink-2)}
+.btn-ghost:hover:not(:disabled){background:var(--cream)}
+.btn-full{width:100%}
+
+input,select,textarea{
+  width:100%;background:var(--canvas);border:1px solid var(--line-strong);border-radius:10px;
+  padding:11px 13px;color:var(--ink);font-family:var(--sans);font-size:13.5px;outline:none;
+  transition:border-color .15s,box-shadow .15s;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--coral);box-shadow:0 0 0 3px var(--coral-wash)}
+input::placeholder{color:var(--ink-4)}
+input.mono{font-family:var(--mono)}
+select{appearance:none;cursor:pointer;padding-right:34px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2387867F' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 13px center;}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1;min-width:130px}
+.row-fix>*{flex:0 0 auto;min-width:0}
+
+/* ---------- 统计 ---------- */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.stat{
+  background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;
+  box-shadow:0 1px 2px rgba(20,20,19,.03);
+}
+.stat .k{font-size:10.5px;color:var(--ink-3);letter-spacing:.09em;text-transform:uppercase;font-weight:500}
+.stat .v{font-family:var(--serif);font-size:30px;line-height:1.1;margin-top:6px;letter-spacing:-.03em}
+.stat .n{font-size:11.5px;color:var(--ink-3);margin-top:4px}
+.stat.hi .v{color:var(--coral)}
+.stat.gr .v{color:var(--sage)}
+
+/* ---------- tab ---------- */
+.tabs{display:flex;gap:4px;background:var(--cream);padding:4px;border-radius:11px;margin-top:20px;width:fit-content}
+.tabs button{
+  height:32px;padding:0 16px;border:none;background:transparent;border-radius:8px;
+  font-family:var(--sans);font-size:13px;color:var(--ink-3);cursor:pointer;transition:.15s;font-weight:500;
+}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(20,20,19,.07)}
+.tabs button:hover:not(.on){color:var(--ink-2)}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;margin:0 -22px;padding:0 22px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{
+  text-align:left;padding:9px 12px;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:600;border-bottom:1px solid var(--line);white-space:nowrap;
+}
+td{padding:11px 12px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:rgba(20,20,19,.018)}
+.code-cell{font-family:var(--mono);font-size:12.5px;letter-spacing:.02em;white-space:nowrap}
+.tag{
+  display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:6px;line-height:1.6;
+  background:var(--cream);color:var(--ink-2);border:1px solid var(--line-2);white-space:nowrap;
+}
+.tag.new{background:rgba(107,127,98,.1);color:var(--sage);border-color:rgba(107,127,98,.22)}
+.tag.used{background:var(--cream-strong);color:var(--ink-3);border-color:var(--line)}
+.tag.hi{background:var(--coral-wash);color:var(--coral-deep);border-color:rgba(217,119,87,.24)}
+
+/* ---------- 生成结果 ---------- */
+.result{
+  margin-top:14px;background:var(--canvas-deep);border:1px solid var(--line);
+  border-radius:12px;padding:16px;display:none;
+}
+.result.on{display:block}
+.result pre{
+  font-family:var(--mono);font-size:12.5px;line-height:1.9;white-space:pre-wrap;
+  word-break:break-all;color:var(--ink);max-height:220px;overflow-y:auto;
+}
+.result .bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:10px}
+
+.empty{text-align:center;padding:36px 0;color:var(--ink-4);font-size:13px}
+
+/* toast */
+.toast{
+  position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(8px);
+  background:var(--ink);color:var(--on-dark);padding:11px 20px;border-radius:999px;
+  font-size:13px;z-index:90;opacity:0;transition:all .24s;pointer-events:none;
+  box-shadow:0 8px 24px rgba(20,20,19,.2);max-width:88vw;text-align:center;
+}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.hidden{display:none!important}
+.mt12{margin-top:12px}.mt16{margin-top:16px}
+.mono{font-family:var(--mono)}
+</style>
+</head>
+<body>
+
+<!-- ============ 登录 ============ -->
+<div class="login-wrap" id="loginView">
+  <div class="login-card">
+    <div class="mark"><i></i></div>
+    <h1>管理后台</h1>
+    <p>巧乐签 · 运营控制台</p>
+    <label class="label">管理员密码</label>
+    <input type="password" id="pwd" placeholder="请输入密码" autocomplete="current-password" autofocus>
+    <button class="btn btn-primary btn-full mt16" id="loginBtn">进入后台</button>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<!-- ============ 主界面 ============ -->
+<div class="wrap hidden" id="mainView">
+  <div class="top">
+    <div class="brand">
+      <div class="mark-sm"><i></i></div>
+      <div>
+        <h1>巧乐签</h1>
+        <small>Operations Console</small>
+      </div>
+    </div>
+    <button class="btn btn-ghost btn-sm" id="logoutBtn">退出</button>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats" id="stats"></div>
+
+  <!-- 生成卡密 -->
+  <div class="card">
+    <h2 class="serif">生成兑换码</h2>
+    <p class="muted" style="margin-bottom:16px">每个兑换码一次性有效，使用后立即失效。</p>
+    <div class="row">
+      <div>
+        <label class="label">数量</label>
+        <input type="number" id="genCount" value="5" min="1" max="200" class="mono">
+      </div>
+      <div>
+        <label class="label">套餐</label>
+        <select id="genPlan">
+          <option value="day">按天 · 1 天</option>
+          <option value="week">按周 · 7 天</option>
+          <option value="month" selected>按月 · 30 天</option>
+          <option value="quarter">按季 · 90 天</option>
+          <option value="half">半年 · 180 天</option>
+          <option value="life">永久 · 36500 天</option>
+        </select>
+      </div>
+      <div>
+        <label class="label">天数</label>
+        <input type="number" id="genDays" value="30" min="1" max="36500" class="mono">
+      </div>
+    </div>
+    <label class="label mt16">备注（可选）</label>
+    <input id="genNote" placeholder="例如：微信转账 16.88 元 / 客户 A">
+    <button class="btn btn-primary mt16" id="genBtn">生成兑换码</button>
+
+    <div class="result" id="genResult">
+      <div class="bar">
+        <span class="muted" id="genSummary"></span>
+        <button class="btn btn-sm" id="copyAll">全部复制</button>
+      </div>
+      <pre id="genList"></pre>
+    </div>
+  </div>
+
+  <!-- tab -->
+  <div class="tabs">
+    <button class="on" data-tab="codes">兑换码</button>
+    <button data-tab="users">用户</button>
+    <button data-tab="logs">操作日志</button>
+  </div>
+
+  <!-- 兑换码 -->
+  <div class="card" id="tabCodes">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <h2 class="serif" style="margin:0">兑换码</h2>
+      <div class="row-fix" style="display:flex;gap:6px">
+        <button class="btn btn-sm" data-filter="all">全部</button>
+        <button class="btn btn-sm" data-filter="0">未使用</button>
+        <button class="btn btn-sm" data-filter="1">已使用</button>
+      </div>
+    </div>
+    <div class="tw mt16" id="codesTable"></div>
+  </div>
+
+  <!-- 用户 -->
+  <div class="card hidden" id="tabUsers">
+    <h2 class="serif">用户</h2>
+    <p class="muted" style="margin-bottom:14px">已登录过雨课堂的账号（按最后活跃排序）</p>
+    <div class="tw" id="usersTable"></div>
+  </div>
+
+  <!-- 日志 -->
+  <div class="card hidden" id="tabLogs">
+    <h2 class="serif">操作日志</h2>
+    <div class="tw mt16" id="logsTable"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+let toastTimer=null;
+function toast(msg,ms=2400){
+  const el=$('toast'); el.textContent=msg; el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('on'),ms);
+}
+function fmtTime(ts){
+  if(!ts) return '—';
+  const d=new Date(ts*1000);
+  const p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+async function api(path, opt={}){
+  const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json'}, ...opt});
+  const j = await r.json().catch(()=>({}));
+  if(r.status===401 && j.code==='admin_unauthorized'){
+    $('mainView').classList.add('hidden');
+    $('loginView').classList.remove('hidden');
+    throw {message:'登录已过期'};
+  }
+  if(!r.ok) throw (j.detail && typeof j.detail==='object') ? j.detail : {message:j.message||('错误 '+r.status)};
+  return j;
+}
+
+/* ---------- 登录 ---------- */
+$('loginBtn').onclick = async ()=>{
+  const pwd=$('pwd').value;
+  if(!pwd) return;
+  const b=$('loginBtn'); b.textContent='验证中…'; b.disabled=true; $('err').textContent='';
+  try{
+    await api('/admin/api/login',{method:'POST',body:JSON.stringify({password:pwd})});
+    $('pwd').value='';
+    $('loginView').classList.add('hidden');
+    $('mainView').classList.remove('hidden');
+    await loadAll();
+  }catch(e){ $('err').textContent=e.message||'密码错误'; }
+  finally{ b.textContent='进入后台'; b.disabled=false; }
+};
+$('pwd').addEventListener('keydown',e=>{ if(e.key==='Enter') $('loginBtn').click(); });
+
+$('logoutBtn').onclick = async ()=>{
+  try{ await api('/admin/api/logout',{method:'POST'}); }catch(e){}
+  location.reload();
+};
+
+/* ---------- 统计 ---------- */
+async function loadStats(){
+  const s = await api('/admin/api/stats');
+  $('stats').innerHTML = `
+    <div class="stat">
+      <div class="k">用户总数</div>
+      <div class="v">${s.users.total}</div>
+      <div class="n">近 ${s.users.ttlDays} 天活跃 ${s.users.alive}</div>
+    </div>
+    <div class="stat hi">
+      <div class="k">兑换码已用</div>
+      <div class="v">${s.codes.used}</div>
+      <div class="n">共生成 ${s.codes.total} 个</div>
+    </div>
+    <div class="stat">
+      <div class="k">未使用</div>
+      <div class="v">${s.codes.unused}</div>
+      <div class="n">可发放</div>
+    </div>
+    <div class="stat gr">
+      <div class="k">核销率</div>
+      <div class="v">${s.codes.total?Math.round(s.codes.used/s.codes.total*100):0}%</div>
+      <div class="n">已用 / 生成总数</div>
+    </div>`;
+}
+
+/* ---------- 生成 ---------- */
+$('genPlan').onchange = ()=>{
+  const m={day:1,week:7,month:30,quarter:90,half:180,life:36500};
+  $('genDays').value = m[$('genPlan').value] || 30;
+};
+
+let lastCodes=[];
+$('genBtn').onclick = async ()=>{
+  const count=parseInt($('genCount').value)||1;
+  const plan=$('genPlan').value;
+  const days=parseInt($('genDays').value)||30;
+  const note=$('genNote').value||'';
+  const b=$('genBtn'); b.textContent='生成中…'; b.disabled=true;
+  try{
+    const r = await api('/admin/api/codes/generate',{method:'POST',
+      body:JSON.stringify({count,plan,days,note})});
+    lastCodes = r.codes||[];
+    $('genSummary').textContent = `已生成 ${r.count} 个 · 批次 ${r.batch} · ${plan} ${days} 天`;
+    $('genList').textContent = lastCodes.join('\n');
+    $('genResult').classList.add('on');
+    toast(`生成 ${r.count} 个兑换码`);
+    await loadStats(); await loadCodes();
+  }catch(e){ toast(e.message||'生成失败',3200); }
+  finally{ b.textContent='生成兑换码'; b.disabled=false; }
+};
+
+$('copyAll').onclick = ()=>{
+  const txt=lastCodes.join('\n');
+  if(!txt) return;
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(()=>toast('已复制全部')).catch(()=>toast('复制失败'));
+  }else{
+    const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove(); toast('已复制全部');
+  }
+};
+
+/* ---------- 兑换码列表 ---------- */
+let codeFilter=null;
+async function loadCodes(){
+  const q = codeFilter===null?'':`?used=${codeFilter}`;
+  const r = await api('/admin/api/codes'+q);
+  const items = r.items||[];
+  if(!items.length){
+    $('codesTable').innerHTML='<div class="empty">暂无兑换码</div>';
+    return;
+  }
+  $('codesTable').innerHTML = `
+    <table>
+      <thead><tr>
+        <th>兑换码</th><th>套餐</th><th>天数</th><th>状态</th><th>使用时间</th><th>备注</th><th></th>
+      </tr></thead>
+      <tbody>${items.map(c=>`
+        <tr>
+          <td class="code-cell">${esc(c.code)}</td>
+          <td><span class="tag">${esc(c.plan)}</span></td>
+          <td class="mono">${c.days}</td>
+          <td>${c.used
+            ? '<span class="tag used">已使用</span>'
+            : '<span class="tag new">未使用</span>'}</td>
+          <td class="muted" style="font-size:12px">${c.used?fmtTime(c.used_at):'—'}</td>
+          <td class="muted" style="font-size:12px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.note||'')}</td>
+          <td>${c.used?'':`<button class="btn btn-sm btn-ghost" data-del="${esc(c.code)}">删除</button>`}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  $('codesTable').querySelectorAll('[data-del]').forEach(b=>{
+    b.onclick = async ()=>{
+      const code=b.dataset.del;
+      if(!confirm('删除兑换码 '+code+' ？')) return;
+      try{
+        const r=await api('/admin/api/codes/'+encodeURIComponent(code),{method:'DELETE'});
+        toast(r.message||'已删除'); await loadStats(); await loadCodes();
+      }catch(e){ toast(e.message||'删除失败',3000); }
+    };
+  });
+}
+document.querySelectorAll('[data-filter]').forEach(b=>{
+  b.onclick = ()=>{
+    const f=b.dataset.filter;
+    codeFilter = f==='all'?null:parseInt(f);
+    document.querySelectorAll('[data-filter]').forEach(x=>x.classList.remove('btn-dark'));
+    b.classList.add('btn-dark');
+    loadCodes();
+  };
+});
+
+/* ---------- 用户 ---------- */
+async function loadUsers(){
+  const r = await api('/admin/api/users');
+  const items=r.items||[];
+  if(!items.length){
+    $('usersTable').innerHTML='<div class="empty">还没有用户登录</div>';
+    return;
+  }
+  $('usersTable').innerHTML=`
+    <table>
+      <thead><tr><th>姓名</th><th>学校</th><th>UID</th><th>区域</th><th>签到</th><th>最后活跃</th></tr></thead>
+      <tbody>${items.map(u=>`
+        <tr>
+          <td style="font-weight:500">${esc(u.ykt_name||'—')}</td>
+          <td class="muted" style="font-size:12.5px">${esc(u.school||'—')}</td>
+          <td class="mono" style="font-size:12px">${esc(u.ykt_uid||'—')}</td>
+          <td class="muted" style="font-size:12px">${esc((u.domain||'').replace('www.',''))}</td>
+          <td class="mono">${u.signCount||0}</td>
+          <td class="muted" style="font-size:12px">${fmtTime(u.last_seen)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+/* ---------- 日志 ---------- */
+async function loadLogs(){
+  const r = await api('/admin/api/stats');
+  const items=r.recent||[];
+  if(!items.length){
+    $('logsTable').innerHTML='<div class="empty">暂无日志</div>';
+    return;
+  }
+  $('logsTable').innerHTML=`
+    <table>
+      <thead><tr><th>时间</th><th>动作</th><th>详情</th><th>IP</th></tr></thead>
+      <tbody>${items.map(l=>`
+        <tr>
+          <td class="muted mono" style="font-size:12px;white-space:nowrap">${fmtTime(l.at)}</td>
+          <td><span class="tag ${/fail|error/.test(l.action)?'used':(l.action==='redeem'?'hi':'')}">${esc(l.action)}</span></td>
+          <td class="muted" style="font-size:12px">${esc(l.detail||'')}</td>
+          <td class="muted mono" style="font-size:11.5px">${esc(l.ip||'')}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+/* ---------- tab ---------- */
+document.querySelectorAll('.tabs button').forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    const t=b.dataset.tab;
+    $('tabCodes').classList.toggle('hidden',t!=='codes');
+    $('tabUsers').classList.toggle('hidden',t!=='users');
+    $('tabLogs').classList.toggle('hidden',t!=='logs');
+    if(t==='users') loadUsers();
+    if(t==='logs') loadLogs();
+  };
+});
+
+/* ---------- 加载 ---------- */
+async function loadAll(){
+  try{
+    await loadStats();
+    await loadCodes();
+  }catch(e){ if(e.message!=='登录已过期') toast(e.message||'加载失败',3000); }
+}
+
+/* 启动：试探是否已登录 */
+(async ()=>{
+  try{
+    await api('/admin/api/stats');
+    $('loginView').classList.add('hidden');
+    $('mainView').classList.remove('hidden');
+    await loadAll();
+  }catch(e){ /* 保持登录页 */ }
+})();
+</script>
+</body>
+</html>
