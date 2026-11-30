@@ -167,7 +167,10 @@ class DB:
             log = json.loads(u["sign_log"] or "[]")
         except Exception:
             log = []
-        log.append({"at": int(time.time()), "lessonId": str(lesson_id)})
+        lid = str(lesson_id)
+        if any(str(x.get("lessonId")) == lid for x in log):
+            return          # 同一课堂只记一次，避免重复追加
+        log.append({"at": int(time.time()), "lessonId": lid})
         log = log[-100:]
         self.ex("UPDATE users SET sign_log=? WHERE token=?", (json.dumps(log, ensure_ascii=False), token))
 

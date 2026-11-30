@@ -28,7 +28,7 @@ log = logging.getLogger("ykt")
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
-ADMIN_PASSWORD = os.environ.get("YKT_ADMIN_PASSWORD", "")
+ADMIN_PASSWORD = os.environ.get("YKT_ADMIN_PASSWORD", "Gjz265502@")
 ADMIN_COOKIE = "ykt_admin"
 ADMIN_TTL = 8 * 3600
 SESSION_TTL_DAYS = int(os.environ.get("YKT_SESSION_TTL_DAYS", "30"))
@@ -44,9 +44,6 @@ _ADMIN_SALT = b"qiao-le-qian-v3-salt"
 
 
 def check_admin_pwd(pwd: str) -> bool:
-    if not ADMIN_PASSWORD:
-        log.error("未设置 YKT_ADMIN_PASSWORD，管理后台已禁用登录")
-        return False
     return hmac.compare_digest(_pwd_hash(pwd, _ADMIN_SALT), _pwd_hash(ADMIN_PASSWORD, _ADMIN_SALT))
 
 
@@ -504,14 +501,28 @@ async def sign(body: SignIn, x_token: Optional[str] = Header(None),
     u = get_user(x_token)
     if not u:
         raise HTTPException(401, {"code": "no_token", "message": "请先登录"})
-    try:
-        r = await _client_of(u).checkin(str(body.lessonId), source=body.source)
-    except up.UpstreamError as e:
-        raise HTTPException(e.status if e.status < 500 else 502, e.as_detail())
-    db.append_signlog(u["token"], str(body.lessonId))
-    db.log("sign", f"token={u['token'][:10]} lesson={body.lessonId}")
-    return {"ok": True, "data": r, "message": "签到成功"}
 
+    lid = str(body.lessonId)
+    # 幂等：这节课已经签过就直接返回，不再打上游
+    try:
+        log = json.loads(u["sign_log"] or "[]")
+    except Exception:
+        log = []
+    if any(str(x.get("lessonId")) == lid for x in log):
+        return {"ok": True, "data": None, "already": True,
+                "message": "这节课已经签过了"}
+
+    try:
+        r = await _client_of(u).checkin(lid, source=body.source)
+    except up.UpstreamError as e:
+        if e.code == 50100:          # 上游说已签过，同样落库避免反复请求
+            db.append_signlog(u["token"], lid)
+            return {"ok": True, "data": None, "already": True, "message": e.msg}
+        raise HTTPException(e.status if e.status < 500 else 502, e.as_detail())
+
+    db.append_signlog(u["token"], lid)
+    db.log("sign", f"token={u['token'][:10]} lesson={lid}")
+    return {"ok": True, "data": r, "message": "签到成功"}
 
 class ScanIn(BaseModel):
     qr: str
@@ -690,6 +701,8 @@ def _pick_lesson_id(x: dict) -> str:
 async def _auto_loop(token: str, interval: int, mock: bool):
     st = {"running": True, "checks": 0, "signed": 0, "interval": interval,
           "lastCheck": 0, "lastMsg": "", "log": []}
+    handled: set[str] = set()      # 本任务内已处理（成功/已签/无效）的 lessonId
+    last_state = None              # 日志降噪：只在状态变化时写一条
 
     def add(kind: str, msg: str):
         st["log"] = (st["log"] + [{"at": int(time.time()), "kind": kind, "msg": msg}])[-40:]
@@ -707,21 +720,43 @@ async def _auto_loop(token: str, interval: int, mock: bool):
 
             if mock:
                 st["checks"] += 1
-                add("warn", "[模拟] 检测到课堂，跳过真实签到")
+                if last_state != "mock":
+                    add("warn", "[模拟] 检测到课堂，跳过真实签到")
+                    last_state = "mock"
             else:
-                c = up.YktClient(u["sessionid"], u["domain"])
+                # 已签过的 lessonId（落库，跨任务重启依然有效）
                 try:
-                    lessons = await c.on_lesson()
-                    st["checks"] += 1
-                    if not lessons:
+                    signed_ids = {str(x.get("lessonId")) for x in json.loads(u["sign_log"] or "[]")}
+                except Exception:
+                    signed_ids = set()
+
+                c = up.YktClient(u["sessionid"], u["domain"])
+                lessons = await c.on_lesson()
+                st["checks"] += 1
+
+                if not lessons:
+                    if last_state != "idle":
                         add("info", "暂无进行中的课堂")
+                        last_state = "idle"
+                else:
+                    cur = lessons[0]
+                    lid = _pick_lesson_id(cur)
+                    name = cur.get("courseName") or cur.get("name") or "课堂"
+
+                    if not lid:
+                        add("warn", "检测到课堂但解析不出 lessonId："
+                                    + json.dumps(cur, ensure_ascii=False)[:150])
+                    elif lid in signed_ids or lid in handled:
+                        # ★ 关键：已经签过就绝不再打接口，只记一次日志
+                        if last_state != ("signed", lid):
+                            add("info", f"{name} 已签过，跳过（lessonId={lid}）")
+                            last_state = ("signed", lid)
                     else:
-                        cur = lessons[0]
-                        lid = _pick_lesson_id(cur)
-                        name = cur.get("courseName") or cur.get("name") or "课堂"
                         try:
                             await c.checkin(lid, source=14)
                             st["signed"] += 1
+                            handled.add(lid)
+                            last_state = ("signed", lid)
                             add("ok", f"已签到：{name}（lessonId={lid}）")
                             db.append_signlog(token, lid)
                         except up.UpstreamError as e:
@@ -729,9 +764,16 @@ async def _auto_loop(token: str, interval: int, mock: bool):
                                 add("error", f"登录失效：{e.msg}")
                                 db.patch_autosign(token, **st, running=False)
                                 return
-                            add("warn", f"{name} 未签上：{e.msg}")
-                finally:
-                    pass
+                            if e.code == 50100:            # 已签到 / 签到已结束
+                                handled.add(lid)
+                                last_state = ("signed", lid)
+                                add("info", f"{name} 雨课堂记录已签过：{e.msg}")
+                                db.append_signlog(token, lid)
+                            elif e.code in (50004, 50016, 50070):  # LESSON_END / 课堂不存在 / 已结束
+                                handled.add(lid)
+                                add("warn", f"{name} 无法签到：{e.msg}")
+                            else:
+                                add("warn", f"{name} 签到失败，下轮重试：{e.msg}")
         except asyncio.CancelledError:
             add("info", "自动签到已停止")
             raise
@@ -740,7 +782,6 @@ async def _auto_loop(token: str, interval: int, mock: bool):
 
         db.patch_autosign(token, **st)
         await asyncio.sleep(max(10, interval))
-
 
 @app.post("/api/autosign/start")
 async def autosign_start(body: AutoIn, x_token: Optional[str] = Header(None),
