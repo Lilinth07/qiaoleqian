@@ -12,6 +12,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from typing import Any, Optional
@@ -524,35 +525,78 @@ async def sign(body: SignIn, x_token: Optional[str] = Header(None),
     db.log("sign", f"token={u['token'][:10]} lesson={lid}")
     return {"ok": True, "data": r, "message": "签到成功"}
 
-class ScanIn(BaseModel):
-    qr: str
-    source: int = 14
-
-
 def _parse_qr(text: str) -> dict:
-    """从二维码内容里提取 lessonId / signCode 等参数。"""
+    """解析扫码得到的二维码内容。
+
+    支持的形态：
+      · 课堂页 URL  https://www.yuketang.cn/lesson/fullscreen/v3/<lessonID>?source=14&code=<inviteCode>
+      · 纯 query      lessonId=xxx&code=yyy
+      · JSON          {"lessonId":"xxx","code":"yyy"}
+    """
     from urllib.parse import urlparse, parse_qs
     out: dict = {}
     t = (text or "").strip()
     if not t:
         return out
+
     if t.startswith("http"):
-        q = parse_qs(urlparse(t).query)
-        for k, v in q.items():
+        u = urlparse(t)
+        for k, v in parse_qs(u.query).items():
             out[k] = v[0] if v else ""
-    else:
-        # 纯 JSON 或 a=b&c=d
-        if t.startswith("{"):
-            try:
-                out.update(json.loads(t))
-            except Exception:
-                pass
-        elif "=" in t:
-            for pair in t.split("&"):
-                if "=" in pair:
-                    k, v = pair.split("=", 1)
-                    out[k] = v
+        # 从路径里抠 lessonID：/lesson/fullscreen/v3/<数字>
+        m = re.search(r"/lesson/[^/]+/(?:v3/)?(\d{6,})", u.path)
+        if m:
+            out.setdefault("lessonId", m.group(1))
+    elif t.startswith("{"):
+        try:
+            out.update(json.loads(t))
+        except Exception:
+            pass
+    elif "=" in t:
+        for pair in t.split("&"):
+            if "=" in pair:
+                k, v = pair.split("=", 1)
+                out[k] = v
+    elif re.fullmatch(r"\d{6,}", t):
+        out["lessonId"] = t
     return out
+
+
+def _qr_sign_params(parsed: dict, source: int) -> tuple[str, str]:
+    """把解析结果转成 (模式, 参数标记)，模式为 code 或 lesson。"""
+    code = (parsed.get("code") or parsed.get("inviteCode")
+            or parsed.get("invite_code") or "")
+    lesson = (parsed.get("lessonId") or parsed.get("lesson_id")
+              or parsed.get("lid") or "")
+    if code:
+        return "code", str(code)
+    if lesson:
+        return "lesson", str(lesson)
+    return "", ""
+
+
+async def _do_qr_checkin(u: dict, parsed: dict, source: int) -> dict:
+    mode, val = _qr_sign_params(parsed, source)
+    c = _client_of(u)
+    if mode == "code":
+        # 动态二维码：带凭证，不传 lessonId
+        r = await c.checkin_by_code(val, source=source)
+        tag = "code:" + val[:16]
+    elif mode == "lesson":
+        r = await c.checkin(val, source=source)
+        tag = val
+    else:
+        raise HTTPException(400, {
+            "code": "bad_qr",
+            "message": "二维码里既没有 code（动态二维码凭证）也没有 lessonId"})
+    db.append_signlog(u["token"], tag)
+    return {"ok": True, "data": r, "mode": mode,
+            "msg": "动态二维码签到成功" if mode == "code" else "签到成功"}
+
+
+class ScanIn(BaseModel):
+    qr: str
+    source: int = 14
 
 
 @app.post("/api/sign/scan")
@@ -561,30 +605,11 @@ async def sign_scan(body: ScanIn, x_token: Optional[str] = Header(None),
     u = get_user(x_token)
     if not u:
         raise HTTPException(401, {"code": "no_token", "message": "请先登录"})
-
     parsed = _parse_qr(body.qr)
-    lesson_id = (parsed.get("lessonId") or parsed.get("lesson_id")
-                 or parsed.get("id") or parsed.get("lid"))
-    if not lesson_id:
-        raise HTTPException(400, {"code": "bad_qr",
-                                  "message": "二维码里没找到 lessonId，请确认是课堂签到码"})
-    extra = {}
-    for k in ("signCode", "sign_code", "code", "token"):
-        if parsed.get(k):
-            extra["signCode"] = parsed[k]
-            break
     try:
-        r = await _client_of(u).checkin(str(lesson_id), source=body.source, **extra)
+        return await _do_qr_checkin(u, parsed, body.source)
     except up.UpstreamError as e:
         raise HTTPException(e.status if e.status < 500 else 502, e.as_detail())
-    db.append_signlog(u["token"], str(lesson_id))
-    return {"ok": True, "data": r, "msg": "扫码签到成功"}
-
-
-class QrImageIn(BaseModel):
-    image: str
-    source: int = 14
-
 
 @app.post("/api/sign/qr-image")
 async def sign_qr_image(body: QrImageIn, x_token: Optional[str] = Header(None),
@@ -597,22 +622,15 @@ async def sign_qr_image(body: QrImageIn, x_token: Optional[str] = Header(None),
     except Exception as e:
         raise HTTPException(400, {"code": "decode_failed", "message": str(e)})
     parsed = _parse_qr(text)
-    lesson_id = (parsed.get("lessonId") or parsed.get("lesson_id")
-                 or parsed.get("id") or parsed.get("lid"))
-    if not lesson_id:
-        raise HTTPException(400, {"code": "bad_qr", "message": f"识别到「{text[:60]}」但里面没有 lessonId"})
-    extra = {}
-    for k in ("signCode", "sign_code", "code", "token"):
-        if parsed.get(k):
-            extra["signCode"] = parsed[k]
-            break
     try:
-        r = await _client_of(u).checkin(str(lesson_id), source=body.source, **extra)
+        r = await _do_qr_checkin(u, parsed, body.source)
     except up.UpstreamError as e:
         raise HTTPException(e.status if e.status < 500 else 502, e.as_detail())
-    db.append_signlog(u["token"], str(lesson_id))
-    return {"ok": True, "data": r, "msg": "签到成功"}
-
+    except HTTPException:
+        raise HTTPException(400, {"code": "bad_qr",
+                                  "message": f"识别到「{text[:60]}」但里面没有可用参数"})
+    r["raw"] = text[:120]
+    return r
 
 @app.get("/api/state")
 async def state(x_token: Optional[str] = Header(None),
@@ -732,7 +750,14 @@ async def _auto_loop(token: str, interval: int, mock: bool):
                     signed_ids = set()
 
                 c = up.YktClient(u["sessionid"], u["domain"])
-                lessons = await c.on_lesson()
+                try:
+                    lessons = await c.on_lesson()
+                except up.UpstreamError as e:
+                    if e.code in up.FATAL:
+                        add("error", f"登录已失效，自动签到停止：{e.msg}")
+                        st["running"] = False; db.patch_autosign(token, **st)
+                        return
+                    raise
                 st["checks"] += 1
 
                 if not lessons:
@@ -762,12 +787,6 @@ async def _auto_loop(token: str, interval: int, mock: bool):
                             add("warn", f"{name} 已连续失败 {n_try} 次，本轮放弃")
                         else:
                             attempts[lid] = n_try + 1
-                            # ① 先"进入课堂"（前端加载课堂时也会调这个）
-                            try:
-                                await c.enter_lesson(lid, source=14)
-                            except up.UpstreamError as ee:
-                                add("warn", f"{name} 进入课堂失败（仍继续尝试签到）：{ee.msg}")
-                            # ② 再签到
                             try:
                                 await c.checkin(lid, source=14)
                                 st["signed"] += 1
@@ -778,7 +797,7 @@ async def _auto_loop(token: str, interval: int, mock: bool):
                             except up.UpstreamError as e:
                                 if e.code in up.FATAL:
                                     add("error", f"登录失效：{e.msg}")
-                                    db.patch_autosign(token, **st, running=False)
+                                    st["running"] = False; db.patch_autosign(token, **st)
                                     return
                                 if e.code == 50100:          # 已签到 / 签到已结束
                                     handled.add(lid)

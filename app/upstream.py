@@ -188,9 +188,22 @@ class YktClient:
 
     # ---------------- 签到 ----------------
     async def checkin(self, lesson_id: str, source: int = 14, **extra) -> dict:
-        """source=14 是网页端实测值；lessonId 必须是字符串。"""
+        """普通签到：source=14 是网页端实测值；lessonId 必须是字符串。"""
         return await self._req("POST", "/api/v3/lesson/checkin",
                                json={"source": source, "lessonId": str(lesson_id), **extra})
+
+    async def checkin_by_code(self, invite_code: str, source: int = 14) -> dict:
+        """动态二维码签到。
+
+        与普通签到参数完全不同 —— 前端源码：
+            if (code) { params['inviteCode'] = code; params['joinIfNotIn'] = true; }
+            else      { params['lessonId']  = this.lessonID; }
+        即：带凭证时不传 lessonId。inviteCode 来自扫码 URL 的 ?code= 参数。
+        """
+        return await self._req("POST", "/api/v3/lesson/checkin",
+                               json={"source": source,
+                                     "inviteCode": str(invite_code),
+                                     "joinIfNotIn": True})
 
     # ---------------- 课件 / 题目 / 答题 ----------------
     async def lesson_base(self, lesson_id: str) -> dict:

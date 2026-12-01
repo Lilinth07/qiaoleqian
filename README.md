@@ -191,27 +191,50 @@ Referer: https://www.yuketang.cn/v2/web/index
 | code | 含义 | 处理 |
 |---|---|---|
 | `50000` | UNAUTHENTICATED 会话失效 | 停止重试，引导重新扫码 |
+| `50004` | LESSON_END | 动态二维码缺 `inviteCode`，或课堂真的结束了 |
 | `50016` | CLASSROOM_NOT_FOUND | 换下一个 |
 | `50019` | 未绑定学校身份 | 提示用户绑定 |
 | `50070` | 课堂已结束 | 停止该课堂轮询 |
 | `50100` | 签到已结束 / 重复 | 幂等处理 |
 | `50400` | BAD_REQUEST 缺参数 | 检查请求体 |
 
-### 签到不需要二维码
+### 两种签到，参数完全不同
 
-雨课堂前端源码里逻辑是：
+雨课堂前端源码：
 
 ```js
-if (code) {
-    params['inviteCode'] = code;       // 有口令 = 加入班级
-    params['joinIfNotIn'] = true;
-} else {
-    params['lessonId'] = this.lessonID; // 无口令 = 普通签到
+checkin: function checkin() {
+    var code = arguments[1];
+    var params = { 'source': +source };
+    if (code) {
+        params['inviteCode'] = code;        // 动态二维码：带凭证
+        params['joinIfNotIn'] = true;       // 注意：此时不传 lessonId
+    } else {
+        params['lessonId'] = this.lessonID; // 普通签到
+    }
 }
 ```
 
-动态二维码签到**不会**给请求带任何二维码信息，只要 `{source, lessonId}` 就能签。
-`lessonId` 从 `/api/v3/classroom/on-lesson` 取得，全程无需图片。
+| 模式 | 请求体 | 需要扫码吗 |
+|---|---|---|
+| 普通签到 | `{source, lessonId}` | 不需要，`lessonId` 从 `/api/v3/classroom/on-lesson` 取 |
+| 动态二维码 | `{source, inviteCode, joinIfNotIn: true}` | **需要** `inviteCode` |
+
+`inviteCode` 来自扫码后打开的 URL：
+
+```
+https://www.yuketang.cn/lesson/fullscreen/v3/<lessonID>?source=14&code=<inviteCode>
+```
+
+前端在 `init()` 里 `if (query && query.code) this.inviteCode = query.code;` 取出它。
+
+**不带 `inviteCode` 时会返回 `50004 LESSON_END`** —— 这个错误码有误导性，课其实还在进行中，
+只是服务端按「动态二维码模式缺凭证」处理了。前端遇到 50004 会跳转 `/v/index/lessonend`，
+所以用户看到的是"课程已结束"。
+
+因此本项目的 `/api/sign/scan` 与 `/api/sign/qr-image` 两个接口负责这一模式：
+前者接收二维码链接或纯文本，后者接收截图自动解码，最终都用
+`{source, inviteCode, joinIfNotIn: true}` 提交。
 
 ---
 
