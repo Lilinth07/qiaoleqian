@@ -176,6 +176,16 @@ class YktClient:
         )
         return (d or {}).get("activities") or []
 
+    # ---------------- 进入课堂 ----------------
+    async def enter_lesson(self, lesson_id: str, source: int = 14) -> dict:
+        """模拟"进入课堂"：拉一次课堂信息，让服务端记录学生已入场。
+
+        课堂页前端加载时就会调这个（GET_PRESENTATION_LIST = /v/lesson/lesson_info_v2），
+        动态二维码签到场景下，服务端可能会校验学生是否已在课堂内。
+        """
+        return await self._req("GET", "/v/lesson/lesson_info_v2",
+                               params={"lesson_id": str(lesson_id), "source": source})
+
     # ---------------- 签到 ----------------
     async def checkin(self, lesson_id: str, source: int = 14, **extra) -> dict:
         """source=14 是网页端实测值；lessonId 必须是字符串。"""

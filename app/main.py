@@ -701,8 +701,9 @@ def _pick_lesson_id(x: dict) -> str:
 async def _auto_loop(token: str, interval: int, mock: bool):
     st = {"running": True, "checks": 0, "signed": 0, "interval": interval,
           "lastCheck": 0, "lastMsg": "", "log": []}
-    handled: set[str] = set()      # 本任务内已处理（成功/已签/无效）的 lessonId
-    last_state = None              # 日志降噪：只在状态变化时写一条
+    handled: set[str] = set()          # 已确认无需再试的 lessonId
+    attempts: dict[str, int] = {}      # 每个 lessonId 的尝试次数
+    last_state = None                  # 日志降噪
 
     def add(kind: str, msg: str):
         st["log"] = (st["log"] + [{"at": int(time.time()), "kind": kind, "msg": msg}])[-40:]
@@ -743,37 +744,51 @@ async def _auto_loop(token: str, interval: int, mock: bool):
                     lid = _pick_lesson_id(cur)
                     name = cur.get("courseName") or cur.get("name") or "课堂"
 
+                    # 首次遇到该课堂时把原始字段写进日志，便于核对 lessonId 是否解析正确
+                    if last_state != ("seen", lid):
+                        add("info", "课堂原始数据：" + json.dumps(cur, ensure_ascii=False)[:280])
+                        last_state = ("seen", lid)
+
                     if not lid:
-                        add("warn", "检测到课堂但解析不出 lessonId："
-                                    + json.dumps(cur, ensure_ascii=False)[:150])
+                        add("warn", "检测到课堂但解析不出 lessonId")
                     elif lid in signed_ids or lid in handled:
-                        # ★ 关键：已经签过就绝不再打接口，只记一次日志
                         if last_state != ("signed", lid):
                             add("info", f"{name} 已签过，跳过（lessonId={lid}）")
                             last_state = ("signed", lid)
                     else:
-                        try:
-                            await c.checkin(lid, source=14)
-                            st["signed"] += 1
+                        n_try = attempts.get(lid, 0)
+                        if n_try >= 10:
                             handled.add(lid)
-                            last_state = ("signed", lid)
-                            add("ok", f"已签到：{name}（lessonId={lid}）")
-                            db.append_signlog(token, lid)
-                        except up.UpstreamError as e:
-                            if e.code in up.FATAL:
-                                add("error", f"登录失效：{e.msg}")
-                                db.patch_autosign(token, **st, running=False)
-                                return
-                            if e.code == 50100:            # 已签到 / 签到已结束
+                            add("warn", f"{name} 已连续失败 {n_try} 次，本轮放弃")
+                        else:
+                            attempts[lid] = n_try + 1
+                            # ① 先"进入课堂"（前端加载课堂时也会调这个）
+                            try:
+                                await c.enter_lesson(lid, source=14)
+                            except up.UpstreamError as ee:
+                                add("warn", f"{name} 进入课堂失败（仍继续尝试签到）：{ee.msg}")
+                            # ② 再签到
+                            try:
+                                await c.checkin(lid, source=14)
+                                st["signed"] += 1
                                 handled.add(lid)
                                 last_state = ("signed", lid)
-                                add("info", f"{name} 雨课堂记录已签过：{e.msg}")
+                                add("ok", f"已签到：{name}（lessonId={lid}）")
                                 db.append_signlog(token, lid)
-                            elif e.code in (50004, 50016, 50070):  # LESSON_END / 课堂不存在 / 已结束
-                                handled.add(lid)
-                                add("warn", f"{name} 无法签到：{e.msg}")
-                            else:
-                                add("warn", f"{name} 签到失败，下轮重试：{e.msg}")
+                            except up.UpstreamError as e:
+                                if e.code in up.FATAL:
+                                    add("error", f"登录失效：{e.msg}")
+                                    db.patch_autosign(token, **st, running=False)
+                                    return
+                                if e.code == 50100:          # 已签到 / 签到已结束
+                                    handled.add(lid)
+                                    last_state = ("signed", lid)
+                                    add("info", f"{name} 雨课堂记录已签过：{e.msg}")
+                                    db.append_signlog(token, lid)
+                                else:
+                                    # 课堂可能仍在进行，只是此刻签不上 —— 继续重试
+                                    add("warn", f"{name} 第 {attempts[lid]} 次尝试失败 "
+                                                f"[code={e.code}]：{e.msg}")
         except asyncio.CancelledError:
             add("info", "自动签到已停止")
             raise
@@ -959,4 +974,24 @@ async def admin_users(sid: Optional[str] = Cookie(None, alias=ADMIN_COOKIE),
 @app.on_event("startup")
 async def _startup():
     log.info("巧乐签 v3.0.0 启动，DB=%s", os.environ.get("YKT_DB", "/data/ykt.db"))
-    log.info("管理后台 /admin 已就绪（无付费墙，卡密仅作发放记录）")
+    log.info("管理后台 /admin 已就绪（卡密为准入凭证）")
+    # 恢复重启前正在运行的自动签到任务，避免容器重建后用户需手动重开
+    n = 0
+    try:
+        for r in db.q("SELECT token, autosign FROM users"):
+            try:
+                st = json.loads(r["autosign"] or "{}")
+            except Exception:
+                continue
+            if st.get("running"):
+                tok = r["token"]
+                iv = int(st.get("interval") or 30)
+                old = _auto.pop(tok, None)
+                if old and not old.done():
+                    old.cancel()
+                _auto[tok] = asyncio.create_task(_auto_loop(tok, iv, False))
+                n += 1
+    except Exception as e:
+        log.warning("恢复自动签到任务失败：%s", e)
+    if n:
+        log.info("已恢复 %d 个自动签到任务", n)
