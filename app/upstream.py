@@ -49,14 +49,32 @@ FATAL = {50000}
 
 
 class UpstreamError(Exception):
-    def __init__(self, code: int, msg: str, status: int = 502):
+    """上游错误，携带完整上下文便于排查。
+
+    raw     : 上游返回的原始响应文本（截断）
+    request : 本次请求的摘要（method / url / body）
+    """
+
+    def __init__(self, code: int, msg: str, status: int = 502,
+                 raw: str = "", request: str = ""):
         self.code = code
         self.msg = msg
         self.status = status
+        self.raw = raw or ""
+        self.request = request or ""
         super().__init__(msg)
 
     def as_detail(self) -> dict:
-        return {"code": "api_error", "upstream": self.code, "message": self.msg}
+        d = {"code": "api_error", "upstream": self.code, "message": self.msg}
+        if self.raw:
+            d["raw"] = self.raw[:400]
+        if self.request:
+            d["request"] = self.request[:300]
+        return d
+
+    def debug(self, limit: int = 800) -> str:
+        return (f"code={self.code} msg={self.msg} "
+                f"req=[{self.request[:300]}] raw=[{self.raw[:limit]}]")
 
 
 def resolve_domain(region: str) -> str:
@@ -96,6 +114,24 @@ _MAX_OUTBOUND = int(os.environ.get("YKT_MAX_OUTBOUND", "8"))
 _OUTBOUND = asyncio.Semaphore(_MAX_OUTBOUND)
 
 
+def _req_summary(method: str, url: str, kw: dict) -> str:
+    """把一次请求压成一行摘要，方便写进错误里。"""
+    body = ""
+    if kw.get("json") is not None:
+        try:
+            body = json.dumps(kw["json"], ensure_ascii=False)
+        except Exception:
+            body = str(kw["json"])
+    elif kw.get("data") is not None:
+        body = str(kw["data"])
+    elif kw.get("params"):
+        body = json.dumps(kw["params"], ensure_ascii=False)
+    s = f"{method} {url}"
+    if body:
+        s += " body=" + body
+    return s
+
+
 class YktClient:
     """一个实例对应一个用户的雨课堂会话，绝不共享。"""
 
@@ -107,48 +143,66 @@ class YktClient:
     async def _req(self, method: str, path: str, *, retry: int = 2,
                    **kw) -> Any:
         url = path if path.startswith("http") else f"{self.base}{path}"
-        async with _OUTBOUND:                       # ★ 全局出站限流
+        summary = _req_summary(method, url, kw)
+
+        async with _OUTBOUND:
             async with make_client(self.domain, self.sessionid) as c:
+                r = None
                 for attempt in range(retry + 1):
                     try:
                         r = await c.request(method, url, **kw)
                         break
-                    except (httpx.ConnectError, httpx.ReadTimeout, httpx.RemoteProtocolError) as e:
+                    except (httpx.ConnectError, httpx.ReadTimeout,
+                            httpx.RemoteProtocolError) as e:
                         if attempt >= retry:
-                            raise UpstreamError(-1, f"雨课堂无响应：{type(e).__name__}", 504)
+                            raise UpstreamError(-1, f"雨课堂无响应：{type(e).__name__}",
+                                                504, raw=str(e), request=summary)
                         await asyncio.sleep(0.6 * (2 ** attempt))
 
+        # 保留原始响应文本，失败时原样带出去
+        try:
+            body_text = r.text or ""
+        except Exception:
+            body_text = ""
+
         if r.status_code == 401:
-            raise UpstreamError(50000, ERR_MSG[50000], 401)
+            raise UpstreamError(50000, ERR_MSG[50000], 401,
+                                raw=body_text[:2000], request=summary)
         if r.status_code == 429:
-            raise UpstreamError(429, "雨课堂限流，请稍后再试", 429)
+            raise UpstreamError(429, "雨课堂限流，请稍后再试", 429,
+                                raw=body_text[:2000], request=summary)
         if r.status_code >= 500:
-            raise UpstreamError(r.status_code, f"雨课堂服务异常 {r.status_code}", 502)
+            raise UpstreamError(r.status_code, f"雨课堂服务异常 {r.status_code}", 502,
+                                raw=body_text[:2000], request=summary)
 
         try:
             j = r.json()
         except Exception:
-            raise UpstreamError(-1, "雨课堂返回了非 JSON 内容", 502)
+            raise UpstreamError(-1, "雨课堂返回了非 JSON 内容", 502,
+                                raw=body_text[:2000], request=summary)
 
         # v3 风格 {code,msg,data}
         if "code" in j:
             code = j.get("code", 0)
             if code != 0:
-                raise UpstreamError(code, ERR_MSG.get(code) or j.get("msg") or f"雨课堂错误 {code}", 400)
+                raise UpstreamError(
+                    code, ERR_MSG.get(code) or j.get("msg") or f"雨课堂错误 {code}",
+                    400, raw=body_text[:2000], request=summary)
             return j.get("data")
 
         # v2 风格 {errcode,errmsg,data}
         if "errcode" in j:
             ec = j.get("errcode", 0)
             if ec != 0:
-                raise UpstreamError(ec, j.get("errmsg") or f"雨课堂错误 {ec}", 400)
+                raise UpstreamError(ec, j.get("errmsg") or f"雨课堂错误 {ec}",
+                                    400, raw=body_text[:2000], request=summary)
             return j.get("data")
 
         # 旧风格 {success,msg,...}
         if j.get("success") is False:
-            raise UpstreamError(-2, j.get("msg") or "雨课堂返回失败", 400)
+            raise UpstreamError(-2, j.get("msg") or "雨课堂返回失败", 400,
+                                raw=body_text[:2000], request=summary)
         return j.get("data", j)
-
     # ---------------- 账号 ----------------
     async def basic_info(self) -> dict:
         return await self._req("GET", "/api/v3/user/basic-info") or {}

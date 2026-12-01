@@ -473,6 +473,7 @@ async def lesson_now(x_token: Optional[str] = Header(None),
     try:
         lessons = await c.on_lesson()
     except up.UpstreamError as e:
+        log.warning("/api/lesson/now 失败 %s", e.debug(800))
         raise HTTPException(e.status if e.status < 500 else 502, e.as_detail())
 
     if not lessons:
@@ -504,112 +505,50 @@ async def sign(body: SignIn, x_token: Optional[str] = Header(None),
         raise HTTPException(401, {"code": "no_token", "message": "请先登录"})
 
     lid = str(body.lessonId)
-    # 幂等：这节课已经签过就直接返回，不再打上游
     try:
-        log = json.loads(u["sign_log"] or "[]")
+        log_arr = json.loads(u["sign_log"] or "[]")
     except Exception:
-        log = []
-    if any(str(x.get("lessonId")) == lid for x in log):
+        log_arr = []
+    if any(str(x.get("lessonId")) == lid for x in log_arr):
         return {"ok": True, "data": None, "already": True,
                 "message": "这节课已经签过了"}
 
-    try:
-        r = await _client_of(u).checkin(lid, source=body.source)
-    except up.UpstreamError as e:
-        if e.code == 50100:          # 上游说已签过，同样落库避免反复请求
-            db.append_signlog(u["token"], lid)
-            return {"ok": True, "data": None, "already": True, "message": e.msg}
-        raise HTTPException(e.status if e.status < 500 else 502, e.as_detail())
-
-    db.append_signlog(u["token"], lid)
-    db.log("sign", f"token={u['token'][:10]} lesson={lid}")
-    return {"ok": True, "data": r, "message": "签到成功"}
-
-def _parse_qr(text: str) -> dict:
-    """解析扫码得到的二维码内容。
-
-    支持的形态：
-      · 课堂页 URL  https://www.yuketang.cn/lesson/fullscreen/v3/<lessonID>?source=14&code=<inviteCode>
-      · 纯 query      lessonId=xxx&code=yyy
-      · JSON          {"lessonId":"xxx","code":"yyy"}
-    """
-    from urllib.parse import urlparse, parse_qs
-    out: dict = {}
-    t = (text or "").strip()
-    if not t:
-        return out
-
-    if t.startswith("http"):
-        u = urlparse(t)
-        for k, v in parse_qs(u.query).items():
-            out[k] = v[0] if v else ""
-        # 从路径里抠 lessonID：/lesson/fullscreen/v3/<数字>
-        m = re.search(r"/lesson/[^/]+/(?:v3/)?(\d{6,})", u.path)
-        if m:
-            out.setdefault("lessonId", m.group(1))
-    elif t.startswith("{"):
-        try:
-            out.update(json.loads(t))
-        except Exception:
-            pass
-    elif "=" in t:
-        for pair in t.split("&"):
-            if "=" in pair:
-                k, v = pair.split("=", 1)
-                out[k] = v
-    elif re.fullmatch(r"\d{6,}", t):
-        out["lessonId"] = t
-    return out
-
-
-def _qr_sign_params(parsed: dict, source: int) -> tuple[str, str]:
-    """把解析结果转成 (模式, 参数标记)，模式为 code 或 lesson。"""
-    code = (parsed.get("code") or parsed.get("inviteCode")
-            or parsed.get("invite_code") or "")
-    lesson = (parsed.get("lessonId") or parsed.get("lesson_id")
-              or parsed.get("lid") or "")
-    if code:
-        return "code", str(code)
-    if lesson:
-        return "lesson", str(lesson)
-    return "", ""
-
-
-async def _do_qr_checkin(u: dict, parsed: dict, source: int) -> dict:
-    mode, val = _qr_sign_params(parsed, source)
     c = _client_of(u)
-    if mode == "code":
-        # 动态二维码：带凭证，不传 lessonId
-        r = await c.checkin_by_code(val, source=source)
-        tag = "code:" + val[:16]
-    elif mode == "lesson":
-        r = await c.checkin(val, source=source)
-        tag = val
-    else:
-        raise HTTPException(400, {
-            "code": "bad_qr",
-            "message": "二维码里既没有 code（动态二维码凭证）也没有 lessonId"})
-    db.append_signlog(u["token"], tag)
-    return {"ok": True, "data": r, "mode": mode,
-            "msg": "动态二维码签到成功" if mode == "code" else "签到成功"}
+    order = [body.source] if body.source else []
+    for s in SOURCE_CANDIDATES:
+        if s not in order:
+            order.append(s)
 
+    errs = []
+    for src in order:
+        try:
+            r = await c.checkin(lid, source=src)
+            _source_ok[lid] = src
+            db.append_signlog(u["token"], lid)
+            db.log("sign", f"token={u['token'][:10]} lesson={lid} source={src}")
+            return {"ok": True, "data": r, "source": src, "message": "签到成功"}
+        except up.UpstreamError as e:
+            errs.append((src, e))
+            if e.code in up.FATAL:
+                log.warning("手动签到：会话失效 %s", e.debug(400))
+                raise HTTPException(401, e.as_detail())
+            if e.code == 50100:
+                db.append_signlog(u["token"], lid)
+                return {"ok": True, "data": None, "already": True,
+                        "source": src, "message": e.msg}
+            # 其他错误：换下一个 source
 
-class ScanIn(BaseModel):
-    qr: str
-    source: int = 14
+    detail = " | ".join(
+        f"src={s}: code={e.code} req=[{e.request[:160]}] raw=[{e.raw[:500]}]"
+        for s, e in errs)
+    log.warning("手动签到失败 lesson=%s tried=%s -> %s", lid, order, detail)
 
-
-@app.post("/api/sign/scan")
-async def sign_scan(body: ScanIn, x_token: Optional[str] = Header(None),
-                    x_device: Optional[str] = Header(None)):
-    u = get_user(x_token)
-    if not u:
-        raise HTTPException(401, {"code": "no_token", "message": "请先登录"})
-    parsed = _parse_qr(body.qr)
-    try:
-        return await _do_qr_checkin(u, parsed, body.source)
-    except up.UpstreamError as e:
-        raise HTTPException(e.status if e.status < 500 else 502, e.as_detail())
+    last = errs[-1][1] if errs else None
+    if last:
+        d = last.as_detail()
+        d["tried"] = [{"source": s, "code": e.code, "msg": e.msg} for s, e in errs]
+        raise HTTPException(last.status if last.status < 500 else 502, d)
+    raise HTTPException(502, {"code": "api_error", "message": "签到失败"})
 
 @app.post("/api/sign/qr-image")
 async def sign_qr_image(body: QrImageIn, x_token: Optional[str] = Header(None),
@@ -625,6 +564,7 @@ async def sign_qr_image(body: QrImageIn, x_token: Optional[str] = Header(None),
     try:
         r = await _do_qr_checkin(u, parsed, body.source)
     except up.UpstreamError as e:
+        log.warning("扫码签到失败 %s", e.debug(1200))
         raise HTTPException(e.status if e.status < 500 else 502, e.as_detail())
     except HTTPException:
         raise HTTPException(400, {"code": "bad_qr",
@@ -706,6 +646,11 @@ async def answer(body: AnswerIn, x_token: Optional[str] = Header(None),
 # ================================================================ 自动签到
 _auto: dict[str, asyncio.Task] = {}
 
+# 签到 source 代表"从哪个客户端入口进来"，不同值服务端校验策略可能不同。
+# 14 = 网页课堂页（实测）；21 = 参考实现使用；其余为候选。
+SOURCE_CANDIDATES = (14, 21, 5, 1)
+_source_ok: dict[str, int] = {}        # lessonId -> 已验证可用的 source
+
 
 class AutoIn(BaseModel):
     interval: int = 20
@@ -757,6 +702,7 @@ async def _auto_loop(token: str, interval: int, mock: bool):
                         add("error", f"登录已失效，自动签到停止：{e.msg}")
                         st["running"] = False; db.patch_autosign(token, **st)
                         return
+                    log.warning("on_lesson 失败 token=%s %s", token[:10], e.debug(800))
                     raise
                 st["checks"] += 1
 
@@ -787,27 +733,59 @@ async def _auto_loop(token: str, interval: int, mock: bool):
                             add("warn", f"{name} 已连续失败 {n_try} 次，本轮放弃")
                         else:
                             attempts[lid] = n_try + 1
-                            try:
-                                await c.checkin(lid, source=14)
-                                st["signed"] += 1
-                                handled.add(lid)
-                                last_state = ("signed", lid)
-                                add("ok", f"已签到：{name}（lessonId={lid}）")
-                                db.append_signlog(token, lid)
-                            except up.UpstreamError as e:
-                                if e.code in up.FATAL:
-                                    add("error", f"登录失效：{e.msg}")
-                                    st["running"] = False; db.patch_autosign(token, **st)
-                                    return
-                                if e.code == 50100:          # 已签到 / 签到已结束
+                            # 依次尝试不同 source，命中即记住
+                            order = []
+                            pref = _source_ok.get(lid)
+                            if pref:
+                                order.append(pref)
+                            for s in SOURCE_CANDIDATES:
+                                if s not in order:
+                                    order.append(s)
+
+                            errs = []
+                            done = False
+                            for src in order:
+                                try:
+                                    await c.checkin(lid, source=src)
+                                    _source_ok[lid] = src
+                                    done = True
+                                    st["signed"] += 1
                                     handled.add(lid)
                                     last_state = ("signed", lid)
-                                    add("info", f"{name} 雨课堂记录已签过：{e.msg}")
+                                    add("ok", f"已签到：{name}"
+                                              f"（lessonId={lid}, source={src}）")
                                     db.append_signlog(token, lid)
+                                    break
+                                except up.UpstreamError as e:
+                                    errs.append((src, e))
+                                    if e.code in up.FATAL:
+                                        add("error", f"登录失效：{e.msg}")
+                                        st["running"] = False
+                                        db.patch_autosign(token, **st)
+                                        return
+                                    if e.code == 50100:      # 已签到 / 签到已结束
+                                        handled.add(lid)
+                                        last_state = ("signed", lid)
+                                        add("info", f"{name} 雨课堂记录已签过：{e.msg}")
+                                        db.append_signlog(token, lid)
+                                        done = True
+                                        break
+                                    # 其他错误：换下一个 source 再试
+
+                            if not done:
+                                if errs:
+                                    # 每个 source 的完整响应都记下来，便于比对差异
+                                    detail = " | ".join(
+                                        f"src={s}: code={e.code} req=[{e.request[:160]}] "
+                                        f"raw=[{e.raw[:500]}]"
+                                        for s, e in errs)
+                                    log.warning("签到失败 lesson=%s name=%s tried=%s -> %s",
+                                                lid, name, order, detail)
+                                    codes = ", ".join(f"{s}:{e.code}" for s, e in errs)
+                                    add("warn", f"{name} 第 {attempts[lid]} 次失败 "
+                                                f"[{codes}]（详情见服务端日志）")
                                 else:
-                                    # 课堂可能仍在进行，只是此刻签不上 —— 继续重试
-                                    add("warn", f"{name} 第 {attempts[lid]} 次尝试失败 "
-                                                f"[code={e.code}]：{e.msg}")
+                                    add("warn", f"{name} 第 {attempts[lid]} 次失败（无错误信息）")
         except asyncio.CancelledError:
             add("info", "自动签到已停止")
             raise
